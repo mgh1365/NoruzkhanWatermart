@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>پردازشگر تصویر - حاشیه، مهر و کنترل حجم</title>
+    <style>
+        * {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: #f0f2f5;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+            padding: 25px;
+        }
+        h2 {
+            margin-top: 0;
+            color: #1e3c72;
+            border-bottom: 2px solid #cbd5e1;
+            padding-bottom: 10px;
+        }
+        .dropzone {
+            border: 2px dashed #3b82f6;
+            border-radius: 20px;
+            background: #eff6ff;
+            padding: 30px;
+            text-align: center;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-bottom: 20px;
+        }
+        .dropzone.drag-over {
+            background: #dbeafe;
+            border-color: #1e3c72;
+        }
+        .file-list {
+            background: #f8fafc;
+            border-radius: 16px;
+            padding: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            border: 1px solid #e2e8f0;
+        }
+        .file-item {
+            padding: 5px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 14px;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-bottom: 20px;
+            background: #f1f5f9;
+            padding: 15px;
+            border-radius: 16px;
+        }
+        .checkbox-group {
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+        .checkbox-group label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .input-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .input-group label {
+            font-weight: bold;
+        }
+        input, button {
+            border-radius: 12px;
+            border: 1px solid #cbd5e1;
+            padding: 8px 12px;
+            font-size: 14px;
+        }
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: 0.2s;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #2563eb;
+        }
+        .clear-btn {
+            background: #ef4444;
+        }
+        .clear-btn:hover {
+            background: #dc2626;
+        }
+        .execute-btn {
+            background: #10b981;
+            font-size: 16px;
+            padding: 10px 20px;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 10px;
+            background: #fef9c3;
+            border-radius: 12px;
+            font-size: 14px;
+        }
+        .results {
+            margin-top: 20px;
+            background: #eef2ff;
+            border-radius: 16px;
+            padding: 15px;
+        }
+        .result-link {
+            display: inline-block;
+            margin: 5px 10px 5px 0;
+            background: white;
+            padding: 6px 12px;
+            border-radius: 30px;
+            text-decoration: none;
+            color: #1e3c72;
+            border: 1px solid #b9c7da;
+        }
+        .stamp-upload {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        hr {
+            margin: 15px 0;
+        }
+        .btn-small {
+            background: #6c757d;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h2>📸 پردازشگر تصویر (حاشیه + مهر + کنترل حجم)</h2>
+
+    <!-- ناحیه درگ و دراپ / انتخاب فایل -->
+    <div id="dropzone" class="dropzone">
+        📂 فایل‌های تصویری را اینجا بکشید یا کلیک کنید<br>
+        <small>پشتیبانی از JPG, PNG, BMP, TIFF</small>
+        <input type="file" id="fileInput" multiple accept="image/jpeg,image/png,image/bmp,image/tiff" style="display: none;">
+    </div>
+
+    <!-- لیست فایل‌های انتخاب شده -->
+    <div class="file-list" id="fileList"></div>
+
+    <!-- تنظیمات -->
+    <div class="controls">
+        <div class="checkbox-group">
+            <label><input type="checkbox" id="chkMargin" checked> حاشیه (بوردر مشکی گرد + لبه سفید)</label>
+            <label><input type="checkbox" id="chkStamp" checked> مهر (آرم پایین چپ)</label>
+            <label><input type="checkbox" id="chkQuality" checked> کیفیت (کنترل حجم به KB)</label>
+        </div>
+        <div class="input-group">
+            <label>حجم هدف (KB):</label>
+            <input type="number" id="targetKB" value="500" step="any" min="1" max="10000" style="width: 100px;">
+            <span>۱ تا ۱۰۰۰۰ (اعشاری)</span>
+        </div>
+        <div class="input-group">
+            <label>عرض دلخواه (سانتی‌متر):</label>
+            <input type="number" id="widthCm" value="15" step="0.5" min="0.1" style="width: 80px;">
+            <span>پیش‌فرض ۱۵ سانت</span>
+        </div>
+        <div class="stamp-upload">
+            <span>🖌️ مهر دلخواه (اختیاری):</span>
+            <input type="file" id="stampUpload" accept="image/png,image/jpeg">
+            <button id="resetStamp" class="btn-small" type="button">بازنشانی به پیش‌فرض</button>
+        </div>
+    </div>
+
+    <div style="display: flex; gap: 15px; margin-bottom: 15px;">
+        <button id="clearBtn" class="clear-btn">🗑️ پاک کردن لیست</button>
+        <button id="executeBtn" class="execute-btn">⚡ اجرا</button>
+    </div>
+
+    <div id="status" class="status">✅ آماده</div>
+    <div id="results" class="results" style="display: none;"></div>
+</div>
+
+<script>
+    // ----------------------------------------------
+    // متغیرهای سراسری
+    // ----------------------------------------------
+    let inputFiles = [];              // آرایه ای از File objects
+    let stampImage = null;           // تصویر مهر (شیء Image)
+    let defaultStampLoaded = false;   // آیا مهر پیش‌فرض لود شد؟
+
+    // المان‌های DOM
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileListDiv = document.getElementById('fileList');
+    const chkMargin = document.getElementById('chkMargin');
+    const chkStamp = document.getElementById('chkStamp');
+    const chkQuality = document.getElementById('chkQuality');
+    const targetKBInput = document.getElementById('targetKB');
+    const widthCmInput = document.getElementById('widthCm');
+    const clearBtn = document.getElementById('clearBtn');
+    const executeBtn = document.getElementById('executeBtn');
+    const statusDiv = document.getElementById('status');
+    const resultsDiv = document.getElementById('results');
+    const stampUpload = document.getElementById('stampUpload');
+    const resetStampBtn = document.getElementById('resetStamp');
+
+    // -------------------------------------------------
+    // توابع کمکی
+    // -------------------------------------------------
+    function updateFileListUI() {
+        fileListDiv.innerHTML = '';
+        if (inputFiles.length === 0) {
+            fileListDiv.innerHTML = '<div style="color:gray;">هیچ فایلی انتخاب نشده است</div>';
+            return;
+        }
+        for (let i = 0; i < inputFiles.length; i++) {
+            const f = inputFiles[i];
+            const sizeKB = (f.size / 1024).toFixed(2);
+            const div = document.createElement('div');
+            div.className = 'file-item';
+            div.textContent = `${f.name} - ${sizeKB} KB`;
+            fileListDiv.appendChild(div);
+        }
+    }
+
+    // تبدیل سانتی‌متر به پیکسل (DPI 96)
+    function cmToPx(cm) {
+        return cm * 37.7952755906;
+    }
+
+    // بارگذاری تصویر مهر پیش‌فرض از مسیر نسبی (همراه برنامه)
+    function loadDefaultStamp() {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                stampImage = img;
+                defaultStampLoaded = true;
+                statusDiv.innerHTML = '✅ مهر پیش‌فرض با موفقیت بارگذاری شد.';
+                resolve(true);
+            };
+            img.onerror = () => {
+                console.warn('فایل mohnMalekiatManavi.png یافت نشد. می‌توانید مهر را دستی آپلود کنید.');
+                statusDiv.innerHTML = '⚠️ مهر پیش‌فرض پیدا نشد. لطفاً یک تصویر مهر آپلود کنید.';
+                resolve(false);
+            };
+            img.src = 'mohrMalekiatManavi.png';  // فایل مورد نظر در هاست
+        });
+    }
+
+    // بارگذاری مهر از فایل انتخابی کاربر
+    function loadStampFromFile(file) {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    stampImage = img;
+                    defaultStampLoaded = true;
+                    statusDiv.innerHTML = '✅ مهر سفارشی بارگذاری شد.';
+                    resolve(true);
+                };
+                img.onerror = () => {
+                    statusDiv.innerHTML = '❌ خطا در بارگذاری مهر سفارشی';
+                    resolve(false);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // بازنشانی به مهر پیش‌فرض (تلاش مجدد)
+    async function resetToDefaultStamp() {
+        await loadDefaultStamp();
+        stampUpload.value = ''; // پاک کردن فایل انتخابی
+    }
+
+    // ----------------------------------------------
+    // عملیات اصلی پردازش یک تصویر
+    // ----------------------------------------------
+    async function processImage(file, targetKb, targetWidthPx, doMargin, doStamp, doQuality) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = async () => {
+                try {
+                    let currentCanvas = document.createElement('canvas');
+                    let ctx = currentCanvas.getContext('2d');
+                    currentCanvas.width = img.width;
+                    currentCanvas.height = img.height;
+                    ctx.drawImage(img, 0, 0);
+
+                    // 1. حاشیه مشکی گرد + لبه سفید 5 پیکسلی
+                    if (doMargin) {
+                        currentCanvas = await addBlackRoundedBorderAndWhitePadding(currentCanvas, 2, 5, 5);
+                    }
+
+                    // 2. مهر (اگر فعال و مهر وجود داشته باشد)
+                    if (doStamp && stampImage) {
+                        currentCanvas = await addStampToCanvas(currentCanvas, stampImage);
+                    }
+
+                    // 3. تغییر اندازه به مربع (فقط اگر عرض فعلی > عرض هدف پیکسل)
+                    let widthPx = currentCanvas.width;
+                    let heightPx = currentCanvas.height;
+                    if (widthPx > targetWidthPx) {
+                        currentCanvas = resizeToSquare(currentCanvas, targetWidthPx);
+                    }
+
+                    // 4. فشرده‌سازی کیفیت بر اساس حجم هدف (در صورت فعال بودن)
+                    let finalBlob;
+                    if (doQuality) {
+                        // ابتدا با کیفیت 0.95 امتحان می‌کنیم
+                        let quality = 0.95;
+                        let blob = await canvasToBlob(currentCanvas, quality);
+                        let currentSizeKb = blob.size / 1024;
+                        if (currentSizeKb > targetKb) {
+                            // جستجوی دودویی کیفیت
+                            let low = 0.05, high = 0.95, bestQuality = 0.05;
+                            for (let i = 0; i < 12; i++) { // 12 تکرار کافیست
+                                let mid = (low + high) / 2;
+                                let testBlob = await canvasToBlob(currentCanvas, mid);
+                                if (testBlob.size / 1024 <= targetKb) {
+                                    bestQuality = mid;
+                                    low = mid;
+                                } else {
+                                    high = mid;
+                                }
+                            }
+                            finalBlob = await canvasToBlob(currentCanvas, bestQuality);
+                        } else {
+                            finalBlob = blob;
+                        }
+                    } else {
+                        finalBlob = await canvasToBlob(currentCanvas, 0.92); // کیفیت پیش‌فرض
+                    }
+
+                    resolve(finalBlob);
+                } catch (err) {
+                    reject(err);
+                }
+            };
+            img.onerror = () => reject(new Error('خطا در بارگذاری تصویر'));
+            img.src = URL.createObjectURL(file);
+        });
+    }
+
+    // مرحله 1: حاشیه مشکی گرد + لبه سفید
+    function addBlackRoundedBorderAndWhitePadding(sourceCanvas, borderThick, cornerRadius, padding) {
+        return new Promise((resolve) => {
+            const w = sourceCanvas.width;
+            const h = sourceCanvas.height;
+            // مرحله اول: رسم حاشیه مشکی گرد روی یک کانواس به ابعاد اصلی
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = w;
+            tempCanvas.height = h;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(sourceCanvas, 0, 0);
+            tempCtx.save();
+            // رسم مستطیل گرد با stroke مشکی
+            tempCtx.beginPath();
+            const rect = { x: borderThick/2, y: borderThick/2, width: w - borderThick, height: h - borderThick };
+            const radius = cornerRadius;
+            tempCtx.moveTo(rect.x + radius, rect.y);
+            tempCtx.lineTo(rect.x + rect.width - radius, rect.y);
+            tempCtx.quadraticCurveTo(rect.x + rect.width, rect.y, rect.x + rect.width, rect.y + radius);
+            tempCtx.lineTo(rect.x + rect.width, rect.y + rect.height - radius);
+            tempCtx.quadraticCurveTo(rect.x + rect.width, rect.y + rect.height, rect.x + rect.width - radius, rect.y + rect.height);
+            tempCtx.lineTo(rect.x + radius, rect.y + rect.height);
+            tempCtx.quadraticCurveTo(rect.x, rect.y + rect.height, rect.x, rect.y + rect.height - radius);
+            tempCtx.lineTo(rect.x, rect.y + radius);
+            tempCtx.quadraticCurveTo(rect.x, rect.y, rect.x + radius, rect.y);
+            tempCtx.closePath();
+            tempCtx.strokeStyle = 'black';
+            tempCtx.lineWidth = borderThick;
+            tempCtx.stroke();
+            tempCtx.restore();
+
+            // مرحله دوم: بوم جدید با padding سفید
+            const newW = w + 2 * padding;
+            const newH = h + 2 * padding;
+            const resultCanvas = document.createElement('canvas');
+            resultCanvas.width = newW;
+            resultCanvas.height = newH;
+            const resultCtx = resultCanvas.getContext('2d');
+            resultCtx.fillStyle = 'white';
+            resultCtx.fillRect(0, 0, newW, newH);
+            resultCtx.drawImage(tempCanvas, padding, padding, w, h);
+            resolve(resultCanvas);
+        });
+    }
+
+    // مرحله 2: اضافه کردن مهر در گوشه چپ-پایین
+    function addStampToCanvas(mainCanvas, stampImg) {
+        return new Promise((resolve) => {
+            const w = mainCanvas.width;
+            const h = mainCanvas.height;
+            const stampWidth = w * 0.25;
+            const stampHeight = (stampImg.height / stampImg.width) * stampWidth;
+            const margin = w * 0.10;  // فاصله 10 درصد از عرض
+            const x = margin;
+            const y = h - stampHeight - margin;
+
+            const resultCanvas = document.createElement('canvas');
+            resultCanvas.width = w;
+            resultCanvas.height = h;
+            const ctx = resultCanvas.getContext('2d');
+            ctx.drawImage(mainCanvas, 0, 0);
+            ctx.drawImage(stampImg, x, y, stampWidth, stampHeight);
+            resolve(resultCanvas);
+        });
+    }
+
+    // تغییر اندازه به مربع (غیرنسبتی)
+    function resizeToSquare(canvas, targetSize) {
+        const newCanvas = document.createElement('canvas');
+        newCanvas.width = targetSize;
+        newCanvas.height = targetSize;
+        const ctx = newCanvas.getContext('2d');
+        ctx.drawImage(canvas, 0, 0, targetSize, targetSize);
+        return newCanvas;
+    }
+
+    // تبدیل canvas به Blob (JPEG)
+    function canvasToBlob(canvas, quality) {
+        return new Promise((resolve) => {
+            canvas.toBlob(blob => resolve(blob), 'image/jpeg', quality);
+        });
+    }
+
+    // تولید نام فایل خروجی (نام اصلی + تاریخ , ساعت)
+    function generateOutputFileName(originalName) {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const hour = String(now.getHours()).padStart(2, '0');
+        const minute = String(now.getMinutes()).padStart(2, '0');
+        const datePart = `${year}-${month}-${day}`;
+        const timePart = `${hour}${minute}`;
+        const baseName = originalName.substring(0, originalName.lastIndexOf('.')) || originalName;
+        return `${baseName} ${datePart} , ${timePart}.jpg`;
+    }
+
+    // دانلود خودکار فایل (شبیه‌سازی کلیک)
+    function downloadBlob(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // -------------------------------------------------
+    // اجرای اصلی
+    // -------------------------------------------------
+    executeBtn.addEventListener('click', async () => {
+        if (inputFiles.length === 0) {
+            statusDiv.innerHTML = '⚠️ ابتدا فایل‌های تصویری را انتخاب کنید.';
+            return;
+        }
+
+        const targetKB = parseFloat(targetKBInput.value);
+        if (isNaN(targetKB) || targetKB < 1 || targetKB > 10000) {
+            statusDiv.innerHTML = '❌ حجم هدف باید عددی بین ۱ تا ۱۰۰۰۰ باشد.';
+            return;
+        }
+
+        const widthCm = parseFloat(widthCmInput.value);
+        if (isNaN(widthCm) || widthCm <= 0) {
+            statusDiv.innerHTML = '❌ عرض به سانتی‌متر باید عدد مثبت باشد.';
+            return;
+        }
+        const targetWidthPx = cmToPx(widthCm);
+
+        const doMargin = chkMargin.checked;
+        const doStamp = chkStamp.checked;
+        const doQuality = chkQuality.checked;
+
+        if (doStamp && !stampImage) {
+            statusDiv.innerHTML = '⚠️ تیک مهر فعال است ولی هیچ مهر بارگذاری نشده. لطفاً مهر را آپلود کنید یا فایل پیش‌فرض را قرار دهید.';
+            return;
+        }
+
+        statusDiv.innerHTML = '⏳ در حال پردازش تصاویر... لطفاً صبر کنید.';
+        executeBtn.disabled = true;
+        resultsDiv.innerHTML = '';
+        resultsDiv.style.display = 'none';
+
+        const outputLinks = [];
+
+        for (let i = 0; i < inputFiles.length; i++) {
+            const file = inputFiles[i];
+            try {
+                const outputBlob = await processImage(file, targetKB, targetWidthPx, doMargin, doStamp, doQuality);
+                const outName = generateOutputFileName(file.name);
+                // دانلود خودکار فایل
+                downloadBlob(outputBlob, outName);
+                // ایجاد لینک برای مشاهده مجدد
+                const url = URL.createObjectURL(outputBlob);
+                outputLinks.push({ name: outName, url });
+            } catch (err) {
+                console.error(err);
+                statusDiv.innerHTML += `<br>❌ خطا در ${file.name}: ${err.message}`;
+            }
+        }
+
+        // نمایش لینک‌های نتایج
+        if (outputLinks.length > 0) {
+            resultsDiv.style.display = 'block';
+            resultsDiv.innerHTML = '<strong>📁 تصاویر پردازش شده (کلیک کنید تا در تب جدید باز شود):</strong><br>';
+            outputLinks.forEach(link => {
+                const a = document.createElement('a');
+                a.href = link.url;
+                a.target = '_blank';
+                a.className = 'result-link';
+                a.textContent = link.name;
+                a.onclick = (e) => {
+                    // فقط باز شود، دانلود خودکار قبلاً انجام شده
+                };
+                resultsDiv.appendChild(a);
+            });
+            statusDiv.innerHTML = `✅ پردازش کامل شد. ${outputLinks.length} فایل با موفقیت ذخیره شدند.`;
+        } else {
+            statusDiv.innerHTML = '⚠️ هیچ خروجی تولید نشد.';
+        }
+
+        executeBtn.disabled = false;
+    });
+
+    // -------------------------------------------------
+    // مدیریت درگ & دراپ و انتخاب فایل
+    // -------------------------------------------------
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('drag-over');
+    });
+    dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('drag-over');
+    });
+    dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('drag-over');
+        const files = Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/'));
+        if (files.length) {
+            inputFiles.push(...files);
+            updateFileListUI();
+            statusDiv.innerHTML = `${files.length} فایل جدید اضافه شد.`;
+        } else {
+            statusDiv.innerHTML = 'فقط فایل‌های تصویری مجاز هستند.';
+        }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files);
+        if (files.length) {
+            inputFiles.push(...files);
+            updateFileListUI();
+            statusDiv.innerHTML = `${files.length} فایل جدید اضافه شد.`;
+        }
+        fileInput.value = ''; // اجازه انتخاب مجدد همان فایل
+    });
+
+    clearBtn.addEventListener('click', () => {
+        inputFiles = [];
+        updateFileListUI();
+        statusDiv.innerHTML = 'لیست فایل‌ها پاک شد.';
+        resultsDiv.style.display = 'none';
+    });
+
+    // بارگذاری مهر (پیش‌فرض و آپلود)
+    stampUpload.addEventListener('change', async (e) => {
+        if (e.target.files.length) {
+            await loadStampFromFile(e.target.files[0]);
+        }
+    });
+    resetStampBtn.addEventListener('click', async () => {
+        await resetToDefaultStamp();
+    });
+
+    // بارگذاری اولیه مهر پیش‌فرض
+    loadDefaultStamp();
+</script>
+</body>
+</html>
